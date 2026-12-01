@@ -45,6 +45,24 @@ def _lazy_sha1(string: bytes = b"") -> t.Any:
     return hashlib.sha1(string)
 
 
+def _digest_method_name(digest_method: t.Any) -> str:
+    """Get the name of a digest method to show in a ``repr``. A hashlib or
+    compatible constructor is called without data to get its canonical name,
+    falling back to the object's name. Never raises.
+    """
+    if digest_method is _lazy_sha1:
+        # Don't access hashlib.sha1, it may not be available in FIPS builds.
+        return "sha1"
+
+    if isinstance(digest_method, str):
+        return digest_method
+
+    try:
+        return str(digest_method().name)
+    except Exception:
+        return str(getattr(digest_method, "__name__", type(digest_method).__name__))
+
+
 class HMACAlgorithm(SigningAlgorithm):
     """Provides signature generation using HMACs."""
 
@@ -98,6 +116,10 @@ class Signer:
     :param algorithm: A :class:`SigningAlgorithm` instance to use
         instead of building a default :class:`HMACAlgorithm` with the
         ``digest_method``.
+
+    .. versionchanged:: 2.3
+        Added a ``repr`` that shows the salt, key derivation, and digest
+        method. Secret keys are never included.
 
     .. versionchanged:: 2.0
         Added support for key rotation by passing a list to
@@ -171,6 +193,13 @@ class Signer:
             algorithm = HMACAlgorithm(self.digest_method)
 
         self.algorithm: SigningAlgorithm = algorithm
+
+    def __repr__(self) -> str:
+        return (
+            f"<{type(self).__name__} salt={self.salt!r}"
+            f" key_derivation={self.key_derivation!r}"
+            f" digest_method={_digest_method_name(self.digest_method)}>"
+        )
 
     @property
     def secret_key(self) -> bytes:
