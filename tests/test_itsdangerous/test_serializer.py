@@ -1,4 +1,5 @@
 import hashlib
+import json
 import pickle
 from functools import partial
 from io import BytesIO
@@ -15,6 +16,21 @@ from itsdangerous.exc import BadSignature
 from itsdangerous.serializer import Serializer
 from itsdangerous.signer import _lazy_sha1
 from itsdangerous.signer import Signer
+from itsdangerous.timed import TimedSerializer
+from itsdangerous.url_safe import URLSafeSerializer
+from itsdangerous.url_safe import URLSafeTimedSerializer
+from test_itsdangerous.test_signer import assert_no_key_material
+from test_itsdangerous.test_signer import SECRET_KEYS
+
+
+class _InstanceSerializer:
+    """A data serializer that is an instance rather than a module or class."""
+
+    def dumps(self, obj: Any) -> str:
+        return json.dumps(obj)
+
+    def loads(self, s: str) -> Any:
+        return json.loads(s)
 
 
 @overload
@@ -181,6 +197,73 @@ class TestSerializer:
 
         for signer in unsigners:
             assert signer.digest_method == hashlib.sha256
+
+    @pytest.mark.parametrize(
+        ("signer_kwargs", "expect"),
+        [
+            pytest.param(
+                {}, "key_derivation='hmac' digest_method=sha256", id="signer-defaults"
+            ),
+            pytest.param(
+                {"key_derivation": "concat", "digest_method": hashlib.sha512},
+                "key_derivation='concat' digest_method=sha512",
+                id="signer-kwargs",
+            ),
+        ],
+    )
+    def test_repr_config(self, serializer_factory, signer_kwargs, expect):
+        class HMACSigner(Signer):
+            default_key_derivation = "hmac"
+            default_digest_method = hashlib.sha256
+
+        serializer = serializer_factory(
+            salt="my-salt",
+            serializer=_InstanceSerializer(),
+            signer=HMACSigner,
+            signer_kwargs=signer_kwargs,
+        )
+        name = type(serializer).__name__
+        assert repr(serializer) == (
+            f"<{name} salt=b'my-salt' {expect}"
+            " serializer=_InstanceSerializer signer=HMACSigner>"
+        )
+
+    @pytest.mark.parametrize("secret_key", SECRET_KEYS)
+    def test_repr_hides_secret_keys(self, serializer_factory, secret_key):
+        serializer = serializer_factory(secret_key=secret_key, salt="my-salt")
+        keys = serializer.secret_keys
+        signer = serializer.make_signer()
+        assert_no_key_material(serializer, [*keys, *map(signer.derive_key, keys)])
+
+
+@pytest.mark.parametrize(
+    ("cls", "expect"),
+    [
+        (
+            Serializer,
+            "<Serializer salt=b'itsdangerous' key_derivation='django-concat'"
+            " digest_method=sha1 serializer=json signer=Signer>",
+        ),
+        (
+            TimedSerializer,
+            "<TimedSerializer salt=b'itsdangerous' key_derivation='django-concat'"
+            " digest_method=sha1 serializer=json signer=TimestampSigner>",
+        ),
+        (
+            URLSafeSerializer,
+            "<URLSafeSerializer salt=b'itsdangerous' key_derivation='django-concat'"
+            " digest_method=sha1 serializer=_CompactJSON signer=Signer>",
+        ),
+        (
+            URLSafeTimedSerializer,
+            "<URLSafeTimedSerializer salt=b'itsdangerous'"
+            " key_derivation='django-concat' digest_method=sha1"
+            " serializer=_CompactJSON signer=TimestampSigner>",
+        ),
+    ],
+)
+def test_repr_defaults(cls, expect):
+    assert repr(cls("secret-key")) == expect
 
 
 def test_digests():
