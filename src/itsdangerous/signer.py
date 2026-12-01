@@ -48,7 +48,7 @@ def _lazy_sha1(string: bytes = b"") -> t.Any:
 def _digest_method_name(digest_method: t.Any) -> str:
     """Get the name of a digest method to show in a ``repr``. A hashlib or
     compatible constructor is called without data to get its canonical name,
-    falling back to the object's name. Never raises.
+    falling back to the object's name if that fails.
     """
     if digest_method is _lazy_sha1:
         # Don't access hashlib.sha1, it may not be available in FIPS builds.
