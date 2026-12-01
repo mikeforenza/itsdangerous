@@ -5,6 +5,10 @@ Unreleased
 
 -   Drop support for Python 3.8 and 3.9.
 -   Remove previously deprecated code.
+-   ``Signer``, ``TimestampSigner``, ``Serializer``, and the other serializer
+    classes have a ``repr`` that shows their non-secret configuration: the
+    salt, key derivation, and digest method, and for serializers the data
+    serializer and signer class. Secret keys are never included.
 
 
 Version 2.2.0
