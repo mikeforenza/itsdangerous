@@ -7,6 +7,7 @@ import typing as t
 from .encoding import want_bytes
 from .exc import BadPayload
 from .exc import BadSignature
+from .signer import _digest_method_name
 from .signer import _make_keys_list
 from .signer import Signer
 
@@ -70,6 +71,11 @@ class Serializer(t.Generic[_TSerialized]):
         of ``signer_kwargs``, a ``Signer`` class, or a tuple of
         ``(signer, signer_kwargs)``. Defaults to
         :attr:`default_fallback_signers`.
+
+    .. versionchanged:: 2.3
+        Added a ``repr`` that shows the salt, key derivation, digest
+        method, serializer, and signer class. Secret keys are never
+        included.
 
     .. versionchanged:: 2.0
         Added support for key rotation by passing a list to
@@ -232,6 +238,27 @@ class Serializer(t.Generic[_TSerialized]):
             dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
         ] = fallback_signers
         self.serializer_kwargs: dict[str, t.Any] = serializer_kwargs or {}
+
+    def __repr__(self) -> str:
+        key_derivation = self.signer_kwargs.get("key_derivation")
+
+        if key_derivation is None:
+            key_derivation = self.signer.default_key_derivation
+
+        digest_method = self.signer_kwargs.get("digest_method")
+
+        if digest_method is None:
+            digest_method = self.signer.default_digest_method
+
+        serializer = getattr(
+            self.serializer, "__name__", type(self.serializer).__name__
+        )
+        return (
+            f"<{type(self).__name__} salt={self.salt!r}"
+            f" key_derivation={key_derivation!r}"
+            f" digest_method={_digest_method_name(digest_method)}"
+            f" serializer={serializer} signer={self.signer.__name__}>"
+        )
 
     @property
     def secret_key(self) -> bytes:
